@@ -1,0 +1,20 @@
+﻿# Dependencies / builds
+node_modules/
+.dist/
+build/
+android/
+ios/
+
+# Expo / Metro caches
+.expo/
+.expo-shared/
+.expo-dev-cache/
+.expo-web/
+npm-debug.log*
+
+# Editor junk
+.vscode/
+.DS_Store
+
+# Environment (keep secrets out of git)
+.env
