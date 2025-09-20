@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { View, Button, Alert, Image, ActivityIndicator } from "react-native";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import * as Location from "expo-location";
-import * as FileSystem from "expo-file-system";
+import * as FileSystem from "expo-file-system/legacy";
 import { decode as atob } from "base-64";
 import { supabase } from "./supabase";
 
@@ -17,19 +17,25 @@ export default function PhotoCapture({
 
   useEffect(() => {
     (async () => {
-      if (!camPerm?.granted) {
-        const res = await requestCamPerm();
-        if (!res.granted) {
-          Alert.alert("Camera permission denied");
+      try {
+        // Camera permission
+        if (!camPerm?.granted) {
+          const res = await requestCamPerm();
+          if (!res.granted) {
+            Alert.alert("Camera permission denied");
+            return;
+          }
+        }
+        // Location permission
+        const { status: loc } = await Location.requestForegroundPermissionsAsync();
+        if (loc !== "granted") {
+          Alert.alert("Location permission denied");
           return;
         }
+        setReady(true);
+      } catch (e: any) {
+        Alert.alert("Init error", e?.message ?? String(e));
       }
-      const { status: loc } = await Location.requestForegroundPermissionsAsync();
-      if (loc !== "granted") {
-        Alert.alert("Location permission denied");
-        return;
-      }
-      setReady(true);
     })();
   }, [camPerm?.granted]);
 
@@ -42,21 +48,25 @@ export default function PhotoCapture({
 
   async function takePhoto() {
     try {
+      // Take picture
       const snap = await camRef.current?.takePictureAsync();
       if (!snap?.uri) throw new Error("No photo URI returned");
       setPhotoUri(snap.uri);
 
+      // GPS
       const { coords } = await Location.getCurrentPositionAsync({});
 
+      // Prepare upload
       const fileName = `${inspectionId}-${Date.now()}.jpg`;
       const storagePath = `inspections/${fileName}`;
 
-      // Read file as base64, convert to Uint8Array (ArrayBuffer-compatible)
+      // Read file as base64, convert to Uint8Array
       const b64 = await FileSystem.readAsStringAsync(snap.uri, {
-        encoding: FileSystem.EncodingType.Base64,
+        encoding: "base64",
       });
       const bytes = base64ToUint8Array(b64);
 
+      // Upload to Supabase Storage
       const { error: uploadError } = await supabase.storage
         .from("inspection-photos")
         .upload(storagePath, bytes, {
@@ -69,6 +79,7 @@ export default function PhotoCapture({
         return;
       }
 
+      // Insert photo metadata
       const { error: dbError } = await supabase.from("photos").insert({
         inspection_id: inspectionId,
         storage_path: storagePath,
